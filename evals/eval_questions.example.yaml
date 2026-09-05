@@ -1,0 +1,52 @@
+# Eval question set for the RCA Assistant.
+#
+# Each entry checks TWO things:
+#   1. routing accuracy  -- did classify_question() pick the right path?
+#   2. answer quality     -- does the final answer contain what it should,
+#                            and avoid what it shouldn't (e.g. no raw JSON,
+#                            no "NaN" leaking into a natural-language reply)?
+#
+# Add new cases here whenever you find a question the assistant gets wrong --
+# that turns every bug you find into a permanent regression check.
+
+- id: latest_deviation
+  question: "what is the latest deviation?"
+  expected_category: STRUCTURED
+  must_contain_any: ["DV/"]           # some deviation ID should appear
+  must_not_contain: ["NaN", "None", "{", "}"]   # no raw data leaking through
+
+- id: latest_deviation_by_department
+  question: "which is the latest deviation raised by production and on what date?"
+  expected_category: STRUCTURED
+  must_contain_any: ["Production", "production"]
+  must_not_contain: ["NaN", "None", "DEPT_NAME", "_PARSED_DATE"]
+
+- id: count_by_department
+  question: "how many deviations by department?"
+  expected_category: STRUCTURED
+  must_contain_any: ["Quality Assurance", "Bulk Drug", "Production"]
+  must_not_contain: []
+
+- id: repeat_deviations_count
+  question: "how many repeat deviations are there?"
+  expected_category: STRUCTURED
+  must_contain_any: []   # just needs a number; hard to assert the exact count generically
+  must_not_contain: ["NaN"]
+
+- id: dataset_overview
+  question: "what data do you have?"
+  expected_category: STRUCTURED
+  must_contain_any: ["deviation", "department"]
+  must_not_contain: ["NaN", "{", "}"]
+
+- id: root_cause_similarity
+  question: "During batch review, it was observed that the temperature excursion log for the fermentation vessel was not signed off within the required timeframe."
+  expected_category: SIMILARITY
+  must_contain_any: ["root cause", "confidence", "similar"]
+  must_not_contain: []
+
+- id: general_root_cause_question
+  question: "have we seen documentation errors before in Quality Assurance?"
+  expected_category: SIMILARITY
+  must_contain_any: []
+  must_not_contain: []

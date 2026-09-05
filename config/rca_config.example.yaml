@@ -1,0 +1,40 @@
+# RCA Assistant configuration
+#
+# No API keys required -- Ollama runs entirely locally.
+#
+# IMPORTANT: use forward slashes ( / ) in paths below, even on Windows.
+# Backslashes break YAML parsing (e.g. \T or \D get read as escape codes).
+
+ollama:
+  base_url: "http://localhost:11434"   # default Ollama address, change only if remote
+  chat_model: "llama3.1:8b"            # reasoning model -- swap for mistral, qwen2.5, etc.
+  embedding_model: "nomic-embed-text"  # good, lightweight embedding model for Ollama
+
+paths:
+  # Point this at your deviation Excel export. Relative paths are resolved
+  # from this config file's own folder (config/), so "../data/x.xlsx" means
+  # <project_root>/data/x.xlsx. Absolute paths (e.g. "D:/Tejas/RCA/DATA/x.xlsx")
+  # also work fine. Only used when data_source.type is "excel" below.
+  deviation_excel: "../data/deviation_export.xlsx"
+
+  # Where the FAISS index gets saved by rca_ingest.py, and loaded from by
+  # rca_query.py / rca_chat.py / rca_webapp.py. Doesn't need to exist yet --
+  # rca_ingest.py creates it.
+  index_dir: "../index/rca_index"
+
+data_source:
+  # "excel" -- read from paths.deviation_excel above (original behavior)
+  # "sql"   -- pull live from the SQL warehouse below, no file needed
+  type: "sql"
+
+database:
+  # Only used when data_source.type is "sql". Fill in real values below.
+  # IMPORTANT: this file will then contain a real password -- make sure
+  # config/rca_config.yaml is listed in .gitignore before committing anything.
+  driver: "ODBC Driver 18 for SQL Server"
+  server: 
+  database: 
+  username: """
+  password: ""
+  table: ""
+  plant: ""

@@ -1,0 +1,12 @@
+langchain
+langchain-community
+langchain-ollama
+langchain-core
+faiss-cpu
+pandas
+openpyxl
+pyyaml
+streamlit
+pytest
+sqlalchemy
+pyodbc
