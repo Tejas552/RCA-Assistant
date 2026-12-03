@@ -69,6 +69,24 @@ def normalize_turns(case: dict) -> list:
     }]
 
 
+def find_unconfigured_datasets(cases: list, dataset_descriptions: dict) -> dict:
+    """Returns {case_id: [missing_dataset_names]} for any case (or turn
+    within it) whose expected_dataset isn't in the currently loaded
+    dataset_descriptions -- e.g. eval cases for "change_control" while that
+    dataset is commented out of rca_config.yaml. Those cases can never
+    pass under the current config; without this check they'd surface as a
+    confusing "wrong routing: expected X, got Y" failure instead of what's
+    actually true: the dataset isn't configured to begin with."""
+    valid = set(dataset_descriptions)
+    missing = {}
+    for case in cases:
+        wanted = {t.get("expected_dataset") for t in normalize_turns(case) if t.get("expected_dataset")}
+        gap = sorted(wanted - valid)
+        if gap:
+            missing[case["id"]] = gap
+    return missing
+
+
 def check_answer(answer: str, turn: dict) -> tuple[bool, str]:
     """Returns (passed, reason)."""
     answer_lower = answer.lower()
@@ -156,9 +174,23 @@ def run_evals_with_resources(vectorstores: dict, llm, dfs: dict, dataset_descrip
     cases = load_eval_cases()
     results = []
 
+    unconfigured = find_unconfigured_datasets(cases, dataset_descriptions)
+    if unconfigured:
+        print("NOTE: these cases expect a dataset that isn't in the current config -- "
+              "skipping them rather than running them against the wrong dataset:")
+        for case_id, missing in unconfigured.items():
+            print(f"  - {case_id}: expects {missing} (currently configured: {sorted(dataset_descriptions)})")
+        print()
+
     print(f"\nRunning {len(cases)} eval cases...\n")
 
     for case in cases:
+        if case["id"] in unconfigured:
+            reason = f"dataset(s) {unconfigured[case['id']]} not in current config -- skipped, not failed"
+            results.append({"id": case["id"], "passed": None, "skipped": True, "reason": reason, "latency_sec": 0})
+            print(f"[SKIP] {case['id']}  -- {reason}\n")
+            continue
+
         history: list = []  # fresh per case; turns within a case share it
         turn_results = []
         for turn in normalize_turns(case):
@@ -182,13 +214,17 @@ def run_evals_with_resources(vectorstores: dict, llm, dfs: dict, dataset_descrip
             "latency_sec": round(sum(t["latency_sec"] for t in turn_results), 1),
         })
 
-    # Summary
-    n_passed = sum(1 for r in results if r["passed"])
-    n_total = len(results)
-    avg_latency = sum(r["latency_sec"] for r in results) / n_total if n_total else 0
+    # Summary (skipped cases -- unconfigured dataset -- are reported separately,
+    # not counted as failures, since they could never have passed)
+    ran = [r for r in results if not r.get("skipped")]
+    n_passed = sum(1 for r in ran if r["passed"])
+    n_total = len(ran)
+    n_skipped = len(results) - n_total
+    avg_latency = sum(r["latency_sec"] for r in ran) / n_total if n_total else 0
 
     print("=" * 50)
-    print(f"Result: {n_passed}/{n_total} passed | avg latency {avg_latency:.1f}s")
+    skip_note = f" | {n_skipped} skipped (dataset not configured)" if n_skipped else ""
+    print(f"Result: {n_passed}/{n_total} passed | avg latency {avg_latency:.1f}s{skip_note}")
     print("=" * 50)
 
     # Append this run to history for trend tracking over time
@@ -196,6 +232,7 @@ def run_evals_with_resources(vectorstores: dict, llm, dfs: dict, dataset_descrip
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "n_passed": n_passed,
         "n_total": n_total,
+        "n_skipped": n_skipped,
         "avg_latency_sec": round(avg_latency, 1),
         "results": results,
     }
