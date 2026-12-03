@@ -14,6 +14,11 @@ config/rca_config.yaml
 index/*
 !index/.gitkeep
 
+# Synthetic local eval run artifacts (run_evals_local.py) -- throwaway
+evals/_local_index/
+evals/eval_history_local.jsonl
+evals/local_eval_output.log
+
 # Log files
 logs/*.log
 !logs/.gitkeep

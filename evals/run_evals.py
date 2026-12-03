@@ -143,14 +143,15 @@ def run_turn(turn: dict, llm, dfs: dict, dataset_descriptions: dict, vectorstore
     }
 
 
-def run_evals():
-    from rca_chat import (
-        load_resources, route_question, append_turn,
-        answer_structured_question, answer_question,
-    )
-
-    print("Loading knowledge base, models, and data for all datasets...")
-    vectorstores, llm, dfs, dataset_descriptions, sql_connections = load_resources()
+def run_evals_with_resources(vectorstores: dict, llm, dfs: dict, dataset_descriptions: dict,
+                             sql_connections: dict, history_file: str = HISTORY_FILE) -> list:
+    """Runs every eval case against already-loaded resources and appends the
+    run to `history_file`. Factored out of run_evals() so a caller that
+    loads resources differently (e.g. synthetic local data instead of the
+    live DB -- see evals/local_fixtures.py) can reuse the exact same
+    evaluation logic without duplicating it, and record to its own history
+    file instead of mixing synthetic runs into the real trend data."""
+    from rca_chat import route_question, append_turn, answer_structured_question, answer_question
 
     cases = load_eval_cases()
     results = []
@@ -198,11 +199,19 @@ def run_evals():
         "avg_latency_sec": round(avg_latency, 1),
         "results": results,
     }
-    with open(HISTORY_FILE, "a", encoding="utf-8") as f:
+    with open(history_file, "a", encoding="utf-8") as f:
         f.write(json.dumps(run_record) + "\n")
-    print(f"\nAppended to {HISTORY_FILE} for trend tracking.")
+    print(f"\nAppended to {history_file} for trend tracking.")
 
     return results
+
+
+def run_evals():
+    from rca_chat import load_resources
+
+    print("Loading knowledge base, models, and data for all datasets...")
+    vectorstores, llm, dfs, dataset_descriptions, sql_connections = load_resources()
+    return run_evals_with_resources(vectorstores, llm, dfs, dataset_descriptions, sql_connections)
 
 
 if __name__ == "__main__":
