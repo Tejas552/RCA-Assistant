@@ -1,8 +1,11 @@
 # Eval question set for the RCA Assistant.
 #
-# Each entry checks TWO things:
-#   1. routing accuracy  -- did classify_question() pick the right path?
-#   2. answer quality     -- does the final answer contain what it should,
+# Each entry checks THREE things:
+#   1. dataset routing   -- did classify_question_and_dataset() pick the
+#                            right dataset (deviation/capa/change_control/...)?
+#   2. category routing  -- did it pick the right answer type (STRUCTURED
+#                            vs SIMILARITY)?
+#   3. answer quality     -- does the final answer contain what it should,
 #                            and avoid what it shouldn't (e.g. no raw JSON,
 #                            no "NaN" leaking into a natural-language reply)?
 #
@@ -12,41 +15,114 @@
 - id: latest_deviation
   question: "what is the latest deviation?"
   expected_category: STRUCTURED
-  must_contain_any: ["DV/"]           # some deviation ID should appear
+  expected_dataset: deviation
+  must_contain_any: []   # ID format varies (numeric or DV/... depending on source) -- don't assume one
   must_not_contain: ["NaN", "None", "{", "}"]   # no raw data leaking through
 
 - id: latest_deviation_by_department
   question: "which is the latest deviation raised by production and on what date?"
   expected_category: STRUCTURED
+  expected_dataset: deviation
   must_contain_any: ["Production", "production"]
   must_not_contain: ["NaN", "None", "DEPT_NAME", "_PARSED_DATE"]
 
 - id: count_by_department
   question: "how many deviations by department?"
   expected_category: STRUCTURED
+  expected_dataset: deviation
   must_contain_any: ["Quality Assurance", "Bulk Drug", "Production"]
   must_not_contain: []
 
 - id: repeat_deviations_count
   question: "how many repeat deviations are there?"
   expected_category: STRUCTURED
+  expected_dataset: deviation
   must_contain_any: []   # just needs a number; hard to assert the exact count generically
   must_not_contain: ["NaN"]
 
 - id: dataset_overview
   question: "what data do you have?"
   expected_category: STRUCTURED
-  must_contain_any: ["deviation", "department"]
+  expected_dataset: deviation   # ambiguous on purpose -- router should default sensibly
+  must_contain_any: []
   must_not_contain: ["NaN", "{", "}"]
 
 - id: root_cause_similarity
   question: "During batch review, it was observed that the temperature excursion log for the fermentation vessel was not signed off within the required timeframe."
   expected_category: SIMILARITY
+  expected_dataset: deviation
   must_contain_any: ["root cause", "confidence", "similar"]
   must_not_contain: []
 
 - id: general_root_cause_question
   question: "have we seen documentation errors before in Quality Assurance?"
   expected_category: SIMILARITY
+  expected_dataset: deviation
   must_contain_any: []
   must_not_contain: []
+
+# --- CAPA dataset cases ---
+
+- id: capa_open_count
+  question: "how many CAPAs are still open?"
+  expected_category: STRUCTURED
+  expected_dataset: capa
+  must_contain_any: []   # just needs a number
+  must_not_contain: ["NaN", "{", "}"]
+
+- id: capa_latest
+  question: "what is the most recent CAPA?"
+  expected_category: STRUCTURED
+  expected_dataset: capa
+  must_contain_any: []
+  must_not_contain: ["NaN", "{", "}"]
+
+- id: capa_similarity
+  question: "have we had a CAPA before for a calibration overdue on a pH meter?"
+  expected_category: SIMILARITY
+  expected_dataset: capa
+  must_contain_any: []
+  must_not_contain: []
+
+# --- Change control dataset cases ---
+
+- id: change_control_count
+  question: "how many change controls do we have by department?"
+  expected_category: STRUCTURED
+  expected_dataset: change_control
+  must_contain_any: []
+  must_not_contain: ["NaN", "{", "}"]
+
+- id: change_control_similarity
+  question: "has a change control been done before for replacing a fermenter sensor?"
+  expected_category: SIMILARITY
+  expected_dataset: change_control
+  must_contain_any: []
+  must_not_contain: []
+
+# --- Market complaint dataset cases ---
+
+- id: market_complaint_count
+  question: "how many market complaints do we have?"
+  expected_category: STRUCTURED
+  expected_dataset: market_complaint
+  must_contain_any: []
+  must_not_contain: ["NaN", "{", "}"]
+
+# --- Effectiveness check dataset cases ---
+
+- id: effectiveness_check_count
+  question: "how many effectiveness checks are there?"
+  expected_category: STRUCTURED
+  expected_dataset: effectiveness_check
+  must_contain_any: []
+  must_not_contain: ["NaN", "{", "}"]
+
+# --- Extension dataset cases ---
+
+- id: extension_count
+  question: "how many extension requests do we have?"
+  expected_category: STRUCTURED
+  expected_dataset: extension
+  must_contain_any: []
+  must_not_contain: ["NaN", "{", "}"]

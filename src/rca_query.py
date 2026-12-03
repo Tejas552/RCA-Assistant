@@ -25,7 +25,7 @@ def suggest_root_cause(new_deviation_text: str):
     # Resolve relative paths (e.g. "../data/x.xlsx") against the config
     # file's own folder, so this works regardless of current directory.
     config_dir = os.path.dirname(CONFIG_PATH)
-    for key in ("deviation_excel", "index_dir"):
+    for key in ("deviation_excel", "index_root"):
         if key in paths and not os.path.isabs(paths[key]):
             paths[key] = os.path.normpath(os.path.join(config_dir, paths[key]))
 
@@ -34,8 +34,12 @@ def suggest_root_cause(new_deviation_text: str):
         model=ollama_cfg["embedding_model"],
     )
 
+    # This script's original purpose is deviation root-cause suggestions
+    # specifically -- for other datasets (CAPA, change control) or
+    # multi-dataset routing, use rca_chat.py / rca_webapp.py instead.
+    index_dir = os.path.join(paths["index_root"], "rca_index_deviation")
     vectorstore = FAISS.load_local(
-        paths["index_dir"], embeddings, allow_dangerous_deserialization=True
+        index_dir, embeddings, allow_dangerous_deserialization=True
     )
 
     similar_docs = vectorstore.similarity_search(new_deviation_text, k=TOP_K)

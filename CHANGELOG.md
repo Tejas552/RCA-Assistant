@@ -8,7 +8,30 @@ traced back to the exact prompt version that caused it.
 Bump `PROMPT_VERSION` in `rca_chat.py` whenever you change prompt wording,
 rules, or worked examples -- not for unrelated code changes.
 
-## 1.3 (current)
+## 2.1 (current)
+- First real eval run against the multi-dataset router (12 cases) surfaced
+  3 issues, all fixed here:
+  1. `root_cause_similarity` and `change_control_similarity` misrouted to
+     STRUCTURED/wrong dataset -- added worked examples distinguishing a
+     narrative event description (SIMILARITY) from a factual lookup, and
+     an explicit rule that a dataset name literally mentioned in the
+     question wins over topical similarity to another dataset.
+  2. `change_control_count` misrouted to `capa` -- added a worked example
+     using the exact "change controls ... by department" phrasing.
+  3. `capa_latest` crashed with "truth value of a DataFrame is ambiguous"
+     -- `result_to_clean_json()`'s `pd.isna(v)` check could raise on a
+     non-scalar value from an unusual query result; added `_safe_isna()`
+     guard, and wrapped the whole JSON-formatting + phrasing step in
+     `answer_structured_question()` in try/except so a formatting edge
+     case degrades to a message instead of crashing the answer entirely.
+
+## 2.0
+- Generalized from a single deviation-only dataset to multiple datasets
+  (deviation, CAPA, change control, ...): `classify_question_and_dataset()`
+  now returns both the answer type AND which dataset a question is about;
+  schema descriptions are auto-generated per dataset instead of hardcoded
+  deviation columns, so the same prompt logic works across any configured
+  table.
 - Added `result_to_clean_json()`: query results are converted to compact
   JSON (no row-index numbers, no column-alignment padding, `NaN` becomes
   `null`/omitted) before being handed to the phrasing step. Previously the

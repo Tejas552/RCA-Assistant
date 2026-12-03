@@ -63,10 +63,13 @@ def check_answer(answer: str, case: dict) -> tuple[bool, str]:
 
 
 def run_evals():
-    from rca_chat import load_resources, classify_question, answer_structured_question, answer_question
+    from rca_chat import (
+        load_resources, classify_question_and_dataset,
+        answer_structured_question, answer_question,
+    )
 
-    print("Loading knowledge base, models, and data...")
-    vectorstore, llm, df = load_resources()
+    print("Loading knowledge base, models, and data for all datasets...")
+    vectorstores, llm, dfs, dataset_descriptions = load_resources()
 
     cases = load_eval_cases()
     results = []
@@ -76,30 +79,38 @@ def run_evals():
     for case in cases:
         question = case["question"]
         expected_category = case["expected_category"]
+        expected_dataset = case.get("expected_dataset")
 
         start = time.time()
         try:
-            actual_category = classify_question(question, llm)
+            actual_category, actual_dataset = classify_question_and_dataset(question, llm, dataset_descriptions)
         except Exception as e:
             results.append({
-                "id": case["id"], "passed": False, "reason": f"classify_question errored: {e}",
+                "id": case["id"], "passed": False, "reason": f"classify_question_and_dataset errored: {e}",
                 "latency_sec": time.time() - start,
             })
+            print(f"[FAIL] {case['id']}  -- routing errored: {e}\n")
             continue
 
-        routing_correct = actual_category == expected_category
+        category_correct = actual_category == expected_category
+        dataset_correct = (expected_dataset is None) or (actual_dataset == expected_dataset)
+        routing_correct = category_correct and dataset_correct
+
+        df = dfs.get(actual_dataset)
+        vectorstore = vectorstores.get(actual_dataset)
 
         try:
             if actual_category == "STRUCTURED":
-                answer = answer_structured_question(question, df, llm)
+                answer = answer_structured_question(question, df, actual_dataset, llm)
             else:
-                answer, _sources = answer_question(question, vectorstore, llm)
+                answer, _sources = answer_question(question, vectorstore, actual_dataset, llm)
         except Exception as e:
             results.append({
                 "id": case["id"], "passed": False,
                 "reason": f"answering errored: {e}", "routing_correct": routing_correct,
                 "latency_sec": time.time() - start,
             })
+            print(f"[FAIL] {case['id']}  -- answering errored: {e}\n")
             continue
 
         latency = time.time() - start
@@ -107,19 +118,23 @@ def run_evals():
         passed = routing_correct and answer_ok
 
         if not routing_correct:
-            reason = f"wrong routing: expected {expected_category}, got {actual_category}"
+            reason = (
+                f"wrong routing: expected {expected_category}|{expected_dataset}, "
+                f"got {actual_category}|{actual_dataset}"
+            )
 
         results.append({
             "id": case["id"],
             "passed": passed,
             "reason": reason,
             "routing_correct": routing_correct,
+            "actual_dataset": actual_dataset,
             "latency_sec": round(latency, 1),
             "answer_preview": answer[:150],
         })
 
         status = "PASS" if passed else "FAIL"
-        print(f"[{status}] {case['id']}  ({latency:.1f}s)")
+        print(f"[{status}] {case['id']}  ({latency:.1f}s)  dataset={actual_dataset}")
         if not passed:
             print(f"       reason: {reason}")
             print(f"       answer: {answer[:200]}")

@@ -1,0 +1,156 @@
+{
+  "deviation": [
+    {
+      "question": "What is the most recent deviation record for each plant?",
+      "sql": "SELECT PLANT, PRID, DATE_CLOSED, SHORTDESC FROM data ORDER BY DATE_CLOSED DESC LIMIT 1"
+    },
+    {
+      "question": "How many total records are in the dataset?",
+      "sql": "SELECT COUNT(*) FROM data"
+    },
+    {
+      "question": "How many deviations were initiated by each department?",
+      "sql": "SELECT DEPT_NAME, COUNT(*) FROM data GROUP BY DEPT_NAME"
+    },
+    {
+      "question": "How many deviations were initiated by the 'Production' department?",
+      "sql": "SELECT COUNT(*) FROM data WHERE DEPT_NAME = 'Production'"
+    },
+    {
+      "question": "How many deviations were initiated by the 'Production' department compared to the 'Bulk Drug(API)' department?",
+      "sql": "SELECT 'Production' AS DEPT_NAME, COUNT(*) AS COUNT FROM data WHERE DEPT_NAME = 'Production' UNION SELECT 'Bulk Drug(API)' AS DEPT_NAME, COUNT(*) AS COUNT FROM data WHERE DEPT_NAME = 'Bulk Drug(API)'"
+    },
+    {
+      "question": "Give an example of a deviation",
+      "sql": "SELECT QMSREC, DEPT_NAME, CLASSIFICATION, DEV_SEV, SHORTDESC FROM data LIMIT 1"
+    },
+    {
+      "question": "Give an example of deviation",
+      "sql": "SELECT QMSREC, DEPT_NAME, CLASSIFICATION, DEV_SEV, SHORTDESC FROM data LIMIT 1"
+    },
+    {
+      "question": "show me all deviations for insulin batches from 2025",
+      "sql": "SELECT QMSREC, DEPT_NAME, CLASSIFICATION, DEV_SEV, SHORTDESC, _PARSED_DATE FROM data WHERE SHORTDESC LIKE '%insulin%' AND strftime('%Y', _PARSED_DATE) = '2025'"
+}
+  ],
+  "capa": [
+    {
+      "question": "What is the most recent CAPA record by date of initiation?",
+      "sql": "SELECT QMSREC, PR_STATE, INITIATOR, DATEOFINIT, SHORTDESC FROM data ORDER BY DATEOFINIT DESC LIMIT 1"
+    },
+    {
+      "question": "How many CAPA records are there in total?",
+      "sql": "SELECT COUNT(*) FROM data"
+    },
+    {
+      "question": "How many CAPA records are there for each department?",
+      "sql": "SELECT DEPT_NAME, COUNT(*) FROM data GROUP BY DEPT_NAME"
+    },
+    {
+      "question": "How many CAPA records are there for the 'Closed - Done' status?",
+      "sql": "SELECT COUNT(*) FROM data WHERE PR_STATE = 'Closed - Done'"
+    },
+    {
+      "question": "How many CAPA records are 'Closed - Done' versus 'CAPA Work in Progress'?",
+      "sql": "SELECT PR_STATE, COUNT(*) FROM data GROUP BY PR_STATE"
+    },
+    {
+      "question": "Give an example of a CAPA",
+      "sql": "SELECT QMSREC, DEPT_NAME, PR_STATE, DATEOFINIT, SHORTDESC FROM data LIMIT 1"
+    },
+    {
+      "question": "Give an example of capa",
+      "sql": "SELECT QMSREC, DEPT_NAME, PR_STATE, DATEOFINIT, SHORTDESC FROM data LIMIT 1"
+    }
+  ],
+  "market_complaint": [
+    {
+      "question": "What is the most recent complaint record for each project?",
+      "sql": "SELECT PRID, PROJECT, DATEOFINIT, DATE_CLOSED, MC_CLASS FROM data ORDER BY DATEOFINIT DESC LIMIT 1"
+    },
+    {
+      "question": "How many market complaint records are there in total?",
+      "sql": "SELECT COUNT(*) FROM data"
+    },
+    {
+      "question": "How many complaints are there for each nature of complaint category?",
+      "sql": "SELECT NATURE_OF_COMPL, COUNT(*) FROM data GROUP BY NATURE_OF_COMPL"
+    },
+    {
+      "question": "How many complaints are there from customers/consumers?",
+      "sql": "SELECT COUNT(*) FROM data WHERE SRC_OF_COMPL = 'Customer / Consumer'"
+    },
+    {
+      "question": "How many minor and major complaints are there?",
+      "sql": "SELECT MC_CLASS, COUNT(*) FROM data GROUP BY MC_CLASS"
+    },
+    {
+      "question": "Give an example of a market complaint",
+      "sql": "SELECT PRID, PROJECT, NATURE_OF_COMPL, MC_CLASS, DATEOFINIT FROM data LIMIT 1"
+    },
+    {
+      "question": "Give an example of market complaint",
+      "sql": "SELECT PRID, PROJECT, NATURE_OF_COMPL, MC_CLASS, DATEOFINIT FROM data LIMIT 1"
+    }
+  ],
+  "effectiveness_check": [
+    {
+      "question": "What is the most recent effectiveness check record for each project?",
+      "sql": "SELECT PRID, PROJECT, PR_STATE, DATEOFINIT, EFF_BY, EFF_ON FROM data ORDER BY DATEOFINIT DESC LIMIT 1"
+    },
+    {
+      "question": "How many effectiveness check records are there in total?",
+      "sql": "SELECT COUNT(*) FROM data"
+    },
+    {
+      "question": "How many effectiveness check records are there for each project status?",
+      "sql": "SELECT PR_STATE, COUNT(*) FROM data GROUP BY PR_STATE"
+    },
+    {
+      "question": "How many effectiveness check records are there for the project 'AB-Effectiveness Check'?",
+      "sql": "SELECT COUNT(*) FROM data WHERE PROJECT = 'AB-Effectiveness Check'"
+    },
+    {
+      "question": "How many effectiveness check records are there for each project status, comparing 'Closed - Effective' and 'Closed - Not Effective'?",
+      "sql": "SELECT PR_STATE, COUNT(*) FROM data WHERE PR_STATE IN ('Closed - Effective', 'Closed - Not Effective') GROUP BY PR_STATE"
+    },
+    {
+      "question": "Give an example of an effectiveness check",
+      "sql": "SELECT PRID, PROJECT, PR_STATE, EFF_BY, EFF_ON FROM data LIMIT 1"
+    },
+    {
+      "question": "Give an example of effectiveness check",
+      "sql": "SELECT PRID, PROJECT, PR_STATE, EFF_BY, EFF_ON FROM data LIMIT 1"
+    }
+  ],
+  "extension": [
+    {
+      "question": "What is the most recent extension request for each project?",
+      "sql": "SELECT PRID, PROJECT, DATEOFINIT, DUEDATE, REVDUEDT, MOST_RECENT FROM data ORDER BY DATEOFINIT DESC LIMIT 1"
+    },
+    {
+      "question": "How many extension requests are there in total?",
+      "sql": "SELECT COUNT(*) FROM data"
+    },
+    {
+      "question": "How many extension requests are there for each project status?",
+      "sql": "SELECT PR_STATE, COUNT(*) FROM data GROUP BY PR_STATE"
+    },
+    {
+      "question": "How many extension requests are there for project 'AB-Extension'?",
+      "sql": "SELECT COUNT(*) FROM data WHERE PROJECT = 'AB-Extension'"
+    },
+    {
+      "question": "How many extension requests are there for 'Closed - Done' and 'Closed - Cancelled' project statuses?",
+      "sql": "SELECT PR_STATE, COUNT(*) FROM data WHERE PR_STATE IN ('Closed - Done', 'Closed - Cancelled') GROUP BY PR_STATE"
+    },
+    {
+      "question": "Give an example of an extension",
+      "sql": "SELECT PRID, PROJECT, PR_STATE, DUEDATE, REVDUEDT FROM data LIMIT 1"
+    },
+    {
+      "question": "Give an example of extension",
+      "sql": "SELECT PRID, PROJECT, PR_STATE, DUEDATE, REVDUEDT FROM data LIMIT 1"
+    }
+  ]
+}

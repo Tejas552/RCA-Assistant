@@ -106,12 +106,18 @@ def main():
     # Resolve relative paths (e.g. "../data/x.xlsx") against the config
     # file's own folder, so this works regardless of current directory.
     config_dir = os.path.dirname(CONFIG_PATH)
-    for key in ("deviation_excel", "index_dir"):
+    for key in ("deviation_excel", "index_root"):
         if key in paths and not os.path.isabs(paths[key]):
             paths[key] = os.path.normpath(os.path.join(config_dir, paths[key]))
 
-    from db_extract import load_deviation_df
-    df = load_deviation_df(cfg, paths)
+    # Trend stats (department/severity/classification) are deviation-specific,
+    # so this stays scoped to that one dataset even in multi-dataset setups.
+    from db_extract import load_all_dataframes
+    dfs = load_all_dataframes(cfg, paths)
+    df = dfs.get("deviation")
+    if df is None:
+        print("No 'deviation' dataset configured -- trend analysis needs one.")
+        return
 
     structured_stats(df)
 
