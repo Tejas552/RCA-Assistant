@@ -2,15 +2,23 @@
 Eval suite runner for the RCA Assistant.
 
 Runs a fixed set of test questions (evals/eval_questions.yaml) against the
-LIVE pipeline -- real Ollama models, real FAISS index, real data -- and
-checks:
-  1. Routing accuracy: did classify_question() pick STRUCTURED vs SIMILARITY
-     correctly?
+LIVE pipeline -- real Ollama models, real FAISS index, real data -- via
+route_question(), the same entry point rca_chat.py uses. That means every
+case exercises the full routing stack (semantic cache -> keyword/rule
+shortcuts -> LLM router), not just the LLM router in isolation, and checks:
+  1. Routing accuracy: did route_question() pick the right category
+     (STRUCTURED vs SIMILARITY) and dataset?
   2. Answer quality: does the final answer contain what it should (e.g. a
      real deviation ID) and avoid known failure patterns (raw JSON, "NaN"
      leaking into a natural-language answer, etc.)?
   3. Latency: how long each question took, so you can track whether
      prompt/model changes make things faster or slower over time.
+
+A case is either a single question, or a "turns" list of questions sharing
+one conversation history -- so a follow-up like "what about QA?" can be
+checked for whether it correctly inherits the dataset from the previous
+turn (see last_dataset_from_history() in rca_chat.py). A multi-turn case
+only passes if every turn in it passes.
 
 This requires Ollama running and the FAISS index already built (run
 rca_ingest.py first). It is NOT a fast unit test -- it makes real LLM
@@ -46,15 +54,30 @@ def load_eval_cases():
         return yaml.safe_load(f)
 
 
-def check_answer(answer: str, case: dict) -> tuple[bool, str]:
+def normalize_turns(case: dict) -> list:
+    """A case is either one question (back-compat) or a "turns" list sharing
+    one conversation history -- later turns can rely on dataset/context
+    carried over from earlier turns in the same case."""
+    if "turns" in case:
+        return case["turns"]
+    return [{
+        "question": case["question"],
+        "expected_category": case["expected_category"],
+        "expected_dataset": case.get("expected_dataset"),
+        "must_contain_any": case.get("must_contain_any"),
+        "must_not_contain": case.get("must_not_contain"),
+    }]
+
+
+def check_answer(answer: str, turn: dict) -> tuple[bool, str]:
     """Returns (passed, reason)."""
     answer_lower = answer.lower()
 
-    must_contain_any = case.get("must_contain_any") or []
+    must_contain_any = turn.get("must_contain_any") or []
     if must_contain_any and not any(term.lower() in answer_lower for term in must_contain_any):
         return False, f"missing all of expected terms {must_contain_any}"
 
-    must_not_contain = case.get("must_not_contain") or []
+    must_not_contain = turn.get("must_not_contain") or []
     found_bad = [term for term in must_not_contain if term.lower() in answer_lower]
     if found_bad:
         return False, f"contains forbidden term(s) {found_bad}"
@@ -62,14 +85,72 @@ def check_answer(answer: str, case: dict) -> tuple[bool, str]:
     return True, "ok"
 
 
+def run_turn(turn: dict, llm, dfs: dict, dataset_descriptions: dict, vectorstores: dict,
+             sql_connections: dict, history: list, route_question, answer_structured_question,
+             answer_question, append_turn) -> dict:
+    """Runs one question through the real routing + answering pipeline,
+    mutating `history` in place so later turns in the same case see it --
+    exactly how rca_chat.py's main loop behaves turn to turn."""
+    question = turn["question"]
+    expected_category = turn["expected_category"]
+    expected_dataset = turn.get("expected_dataset")
+
+    start = time.time()
+    try:
+        actual_category, actual_dataset, cached_sql = route_question(
+            question, llm, dataset_descriptions, history)
+    except Exception as e:
+        return {
+            "question": question, "passed": False,
+            "reason": f"route_question errored: {e}",
+            "latency_sec": round(time.time() - start, 1),
+        }
+
+    category_correct = actual_category == expected_category
+    dataset_correct = (expected_dataset is None) or (actual_dataset == expected_dataset)
+    routing_correct = category_correct and dataset_correct
+
+    df = dfs.get(actual_dataset)
+    vectorstore = vectorstores.get(actual_dataset)
+
+    try:
+        if actual_category == "STRUCTURED":
+            answer, raw_data = answer_structured_question(
+                question, df, actual_dataset, llm, sql_connections[actual_dataset],
+                history=history, cached_sql=cached_sql)
+        else:
+            answer, sources = answer_question(question, vectorstore, actual_dataset, llm, history=history)
+            raw_data = json.dumps(sources[0].metadata, default=str) if sources else "{}"
+    except Exception as e:
+        return {
+            "question": question, "passed": False, "reason": f"answering errored: {e}",
+            "routing_correct": routing_correct, "latency_sec": round(time.time() - start, 1),
+        }
+
+    append_turn(history, question, actual_dataset, actual_category, answer, raw_data=raw_data)
+
+    latency = round(time.time() - start, 1)
+    answer_ok, reason = check_answer(answer, turn)
+    passed = routing_correct and answer_ok
+    if not routing_correct:
+        reason = (f"wrong routing: expected {expected_category}|{expected_dataset}, "
+                  f"got {actual_category}|{actual_dataset}")
+
+    return {
+        "question": question, "passed": passed, "reason": reason,
+        "routing_correct": routing_correct, "actual_dataset": actual_dataset,
+        "latency_sec": latency, "answer_preview": answer[:150],
+    }
+
+
 def run_evals():
     from rca_chat import (
-        load_resources, classify_question_and_dataset,
+        load_resources, route_question, append_turn,
         answer_structured_question, answer_question,
     )
 
     print("Loading knowledge base, models, and data for all datasets...")
-    vectorstores, llm, dfs, dataset_descriptions = load_resources()
+    vectorstores, llm, dfs, dataset_descriptions, sql_connections = load_resources()
 
     cases = load_eval_cases()
     results = []
@@ -77,68 +158,28 @@ def run_evals():
     print(f"\nRunning {len(cases)} eval cases...\n")
 
     for case in cases:
-        question = case["question"]
-        expected_category = case["expected_category"]
-        expected_dataset = case.get("expected_dataset")
+        history: list = []  # fresh per case; turns within a case share it
+        turn_results = []
+        for turn in normalize_turns(case):
+            tr = run_turn(turn, llm, dfs, dataset_descriptions, vectorstores, sql_connections,
+                          history, route_question, answer_structured_question, answer_question, append_turn)
+            turn_results.append(tr)
 
-        start = time.time()
-        try:
-            actual_category, actual_dataset = classify_question_and_dataset(question, llm, dataset_descriptions)
-        except Exception as e:
-            results.append({
-                "id": case["id"], "passed": False, "reason": f"classify_question_and_dataset errored: {e}",
-                "latency_sec": time.time() - start,
-            })
-            print(f"[FAIL] {case['id']}  -- routing errored: {e}\n")
-            continue
-
-        category_correct = actual_category == expected_category
-        dataset_correct = (expected_dataset is None) or (actual_dataset == expected_dataset)
-        routing_correct = category_correct and dataset_correct
-
-        df = dfs.get(actual_dataset)
-        vectorstore = vectorstores.get(actual_dataset)
-
-        try:
-            if actual_category == "STRUCTURED":
-                answer = answer_structured_question(question, df, actual_dataset, llm)
-            else:
-                answer, _sources = answer_question(question, vectorstore, actual_dataset, llm)
-        except Exception as e:
-            results.append({
-                "id": case["id"], "passed": False,
-                "reason": f"answering errored: {e}", "routing_correct": routing_correct,
-                "latency_sec": time.time() - start,
-            })
-            print(f"[FAIL] {case['id']}  -- answering errored: {e}\n")
-            continue
-
-        latency = time.time() - start
-        answer_ok, reason = check_answer(answer, case)
-        passed = routing_correct and answer_ok
-
-        if not routing_correct:
-            reason = (
-                f"wrong routing: expected {expected_category}|{expected_dataset}, "
-                f"got {actual_category}|{actual_dataset}"
-            )
+            status = "PASS" if tr["passed"] else "FAIL"
+            print(f"[{status}] {case['id']}  ({tr['latency_sec']:.1f}s)  "
+                  f"dataset={tr.get('actual_dataset')}  q={tr['question']!r}")
+            if not tr["passed"]:
+                print(f"       reason: {tr['reason']}")
+                if "answer_preview" in tr:
+                    print(f"       answer: {tr['answer_preview']}")
+        print()
 
         results.append({
             "id": case["id"],
-            "passed": passed,
-            "reason": reason,
-            "routing_correct": routing_correct,
-            "actual_dataset": actual_dataset,
-            "latency_sec": round(latency, 1),
-            "answer_preview": answer[:150],
+            "passed": all(t["passed"] for t in turn_results),
+            "turns": turn_results,
+            "latency_sec": round(sum(t["latency_sec"] for t in turn_results), 1),
         })
-
-        status = "PASS" if passed else "FAIL"
-        print(f"[{status}] {case['id']}  ({latency:.1f}s)  dataset={actual_dataset}")
-        if not passed:
-            print(f"       reason: {reason}")
-            print(f"       answer: {answer[:200]}")
-        print()
 
     # Summary
     n_passed = sum(1 for r in results if r["passed"])

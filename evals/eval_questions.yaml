@@ -126,3 +126,39 @@
   expected_dataset: extension
   must_contain_any: []
   must_not_contain: ["NaN", "{", "}"]
+
+# --- Multi-turn / conversation history cases ---
+# A "turns" case shares one conversation history across its questions, so a
+# later turn can be checked for whether it correctly inherits context (e.g.
+# dataset) from an earlier turn, the way a real follow-up question would.
+
+- id: followup_department_switch
+  turns:
+    - question: "how many deviations are there in Production?"
+      expected_category: STRUCTURED
+      expected_dataset: deviation
+      must_contain_any: []
+      must_not_contain: ["NaN", "{", "}"]
+    - question: "what about Quality Assurance?"
+      # No dataset keyword in this question at all -- passes only if the
+      # router falls back to the dataset from the previous turn instead of
+      # guessing something unrelated.
+      expected_category: STRUCTURED
+      expected_dataset: deviation
+      must_contain_any: []
+      must_not_contain: ["NaN", "{", "}"]
+
+- id: followup_similarity_after_structured
+  turns:
+    - question: "how many CAPAs are still open?"
+      expected_category: STRUCTURED
+      expected_dataset: capa
+      must_contain_any: []
+      must_not_contain: ["NaN", "{", "}"]
+    - question: "have we seen something like this before?"
+      # Ambiguous without history -- "this" only resolves to CAPA records
+      # if the dataset carried over from the previous turn.
+      expected_category: SIMILARITY
+      expected_dataset: capa
+      must_contain_any: []
+      must_not_contain: []
