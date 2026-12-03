@@ -8,7 +8,21 @@ traced back to the exact prompt version that caused it.
 Bump `PROMPT_VERSION` in `rca_chat.py` whenever you change prompt wording,
 rules, or worked examples -- not for unrelated code changes.
 
-## 2.1 (current)
+## 2.7 (current)
+- `generate_sql_query()`'s rules now require that any column used in a
+  WHERE filter also appear in the SELECT list. Found via the eval suite's
+  `latest_deviation_by_department` case: the LLM wrote
+  `SELECT PLANT, DATE_OF_OCC FROM data WHERE DEPT_NAME = 'Production' ...`
+  -- filtering was correct, but DEPT_NAME wasn't selected, so the final
+  answer showed Plant/Date and never said "Production" at all.
+
+## 2.2-2.6
+- Not documented here -- `PROMPT_VERSION` moved from 2.1 to 2.6 in the
+  working tree without changelog entries. Backfill if the specific changes
+  are still known; otherwise treat eval_history.jsonl / logs/app.log as
+  the record of what prompt version produced which answers in that range.
+
+## 2.1
 - First real eval run against the multi-dataset router (12 cases) surfaced
   3 issues, all fixed here:
   1. `root_cause_similarity` and `change_control_similarity` misrouted to

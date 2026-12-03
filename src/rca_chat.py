@@ -44,7 +44,7 @@ MAX_RAW_CHARS = 600   # cap on previous-result data pasted back into later promp
 MAX_CASE_CHARS = 700  # cap per retrieved record in the similarity prompt
 MAX_ANSWER_TOKENS = 400  # hard cap on any single LLM reply (SQL and routing replies are far shorter)
 
-PROMPT_VERSION = "2.6"
+PROMPT_VERSION = "2.7"
 
 # --- Few-shot SQL example bank & Semantic Cache ------------------------------
 SQL_EXAMPLES_PATH = os.path.join(os.path.dirname(CONFIG_PATH), "sql_examples.json")
@@ -500,6 +500,7 @@ Rules:
 - Use only the column names listed above, spelled exactly.
 - For a column listed with a fixed set of values, filter with = and the exact value (for example PR_STATE = 'Closed - Done'). Use case-insensitive LIKE '%word%' only for free-text columns such as descriptions.
 - For "latest", "example" or "show me" questions, select only a few identifying columns (ID, department, description, a date) and add LIMIT 20. Never SELECT *. Count questions need no LIMIT.
+- Always include every column you filter in a WHERE clause in the SELECT list too (for example, filtering WHERE DEPT_NAME = 'Production' means DEPT_NAME must also be selected) -- otherwise the answer can't say which value it actually matched.
 
 {examples_block}
 {fuzzy_hints}
